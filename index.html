@@ -40,6 +40,10 @@
     <nav class="films" id="films" aria-label="films"></nav>
 
     <div class="tools">
+      <button id="btnAudio" data-i18n-title="toolAudio">
+        <svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>
+        <span id="audioLabel" data-i18n="toolAudio">原声</span>
+      </button>
       <button id="btnImport" data-i18n-title="toolImport">
         <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L8 8m4-4 4 4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
         <span data-i18n="toolImport">导入台词</span>
@@ -63,7 +67,7 @@
         <span class="bar"><i id="idxBar"></i></span>
         <span id="idxAll">12</span>
       </div>
-      <div class="film"><b id="filmName">Before Sunset</b><span id="filmPlace">Paris · 2004</span></div>
+      <div class="film"><b id="filmName">Before Sunset</b><span id="filmPlace">Paris · 2004</span><span id="filmRange" class="rng"></span></div>
     </div>
 
     <div class="line" id="line">
@@ -118,10 +122,24 @@
 
     <div class="hintbar">
       <span class="hint" id="hint"></span>
+      <button class="mini" id="btnResume" hidden>
+        <svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>
+        <span id="resumeLabel"></span>
+      </button>
       <button class="mini" id="btnMine" hidden>
         <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg>
         <span data-i18n="mine">回放我的</span>
       </button>
+    </div>
+
+    <div class="mark" id="mark" hidden>
+      <span class="tc" id="markNow">00:00</span>
+      <button class="mini" id="markPlay"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg><span id="markPlayLabel" data-i18n="markPlay">听原声</span></button>
+      <button class="mini" id="markM"><b>M</b><span data-i18n="markNext">连续打点</span></button>
+      <button class="mini" id="markA"><b>A</b><span data-i18n="markA">记起点</span></button>
+      <button class="mini" id="markB"><b>B</b><span data-i18n="markB">记终点</span></button>
+      <span class="rng" id="markRange"></span>
+      <button class="mini ghost" id="markClear" data-i18n="markClear">清除</button>
     </div>
 
     <div class="progress">
@@ -216,11 +234,40 @@
       </div>
       <div class="row" style="margin-top:14px">
         <div class="field">
-          <label class="lb" data-i18n="setAudio">原声文件（可选，本地不上传）</label>
-          <input type="file" id="setAudio" accept="audio/*,video/*">
+          <label class="lb" data-i18n="setAudio">原声</label>
+          <div class="audio-state" id="audioState">—</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="pill" id="btnAudioPick" data-i18n="setAudioPick">选择文件</button>
+        <button class="pill" id="btnAudioRemove" data-i18n="setAudioRemove">移除</button>
+        <input type="file" id="setAudio" accept="audio/*,video/*" hidden>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <div class="field">
+          <label class="lb" data-i18n="setAudioUrl">或贴音频直链</label>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="setAudioUrl" data-i18n-ph="setAudioUrlPh" placeholder="https://…/soundtrack.mp3">
+            <button class="pill" id="btnAudioUrl" data-i18n="setAudioUrlGo">用这个</button>
+          </div>
         </div>
       </div>
       <div class="note" style="margin-top:12px" data-i18n="setAudioNote"></div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i18n="setTiming">时间码</h3>
+      <div class="opt">
+        <div class="k"><span data-i18n="setOffset">整体偏移</span><small data-i18n="setOffsetSub">字幕与原声对不上时，把这一部的所有时间码整体挪几秒</small></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="setOffset" value="0" style="width:76px;height:34px;text-align:center">
+          <button class="pill" id="btnOffset" data-i18n="setOffsetGo">应用</button>
+        </div>
+      </div>
+      <div class="opt">
+        <div class="k"><span data-i18n="setTts">没有原声时用合成朗读兜底</span><small data-i18n="setTtsSub">关掉后，没挂原声就不出声</small></div>
+        <button class="switch" id="setTts"></button>
+      </div>
     </div>
 
     <div class="sec">
@@ -278,6 +325,8 @@
     </div>
   </div>
 </div>
+
+<div class="drop" id="drop"><div><b data-i18n="dropAudio">松手，挂上原声</b><span data-i18n="dropSub">音频 / 视频文件会当作原声，字幕文件会导入台词</span></div></div>
 
 <div class="toast" id="toast"></div>
 

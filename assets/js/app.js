@@ -22,7 +22,7 @@
     i: 0,
     set: Object.assign({
       voiceURI: '', rate: 1, repTimes: 3, repGap: 900, countdown: 0,
-      demoFirst: false, autoNext: false, accent: 'en-US',
+      demoFirst: false, autoNext: false, accent: 'en-US', tts: true,
     }, store.get('settings', {})),
     audioURL: null, audioName: '',
     mineURL: null,
@@ -149,7 +149,7 @@
     $('btnMine').hidden = true;
     S.hasResult = false;
 
-    if (!line) { setHint('hEmpty', null, true); updateProgress(); return; }
+    if (!line) { setHint('hEmpty', null, true); updateProgress(); renderMark(); renderRange(); return; }
 
     var words = line.en.split(/\s+/);
     words.forEach(function (w, k) {
@@ -165,6 +165,8 @@
     $('btnPrev').disabled = S.i <= 0;
     $('btnNext').disabled = S.i >= L.length - 1;
     updateProgress();
+    renderMark();
+    renderRange();
   }
 
   function updateProgress() {
@@ -176,6 +178,272 @@
     L.forEach(function (l) { if (m[l.id] != null) { sum += m[l.id]; cnt++; } });
     $('statAvg').textContent = cnt ? Math.round(sum / cnt) : '—';
     $('statDone').textContent = cnt + '/' + n;
+  }
+
+  /* ---------------- 原声：本地文件 / 直链 / 记忆 ---------------- */
+  function fmt(sec) {
+    if (sec == null || isNaN(sec)) return '--:--';
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return (h ? h + ':' : '') + pad2(m) + ':' + pad2(s);
+  }
+
+  /* IndexedDB：记住上次挂的原声文件句柄 */
+  var IDB = {
+    open: function () {
+      return new Promise(function (res, rej) {
+        if (!window.indexedDB) { rej(new Error('no idb')); return; }
+        var r = indexedDB.open('before-shadow', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      });
+    },
+    get: function (k) {
+      return IDB.open().then(function (db) {
+        return new Promise(function (res) {
+          try {
+            var q = db.transaction('kv', 'readonly').objectStore('kv').get(k);
+            q.onsuccess = function () { res(q.result || null); };
+            q.onerror = function () { res(null); };
+          } catch (e) { res(null); }
+        });
+      }).catch(function () { return null; });
+    },
+    set: function (k, v) {
+      return IDB.open().then(function (db) {
+        return new Promise(function (res) {
+          try {
+            var tx = db.transaction('kv', 'readwrite');
+            tx.objectStore('kv').put(v, k);
+            tx.oncomplete = function () { res(true); };
+            tx.onerror = function () { res(false); };
+          } catch (e) { res(false); }
+        });
+      }).catch(function () { return false; });
+    },
+    del: function (k) {
+      return IDB.open().then(function (db) {
+        return new Promise(function (res) {
+          try {
+            var tx = db.transaction('kv', 'readwrite');
+            tx.objectStore('kv').delete(k);
+            tx.oncomplete = function () { res(true); };
+            tx.onerror = function () { res(false); };
+          } catch (e) { res(false); }
+        });
+      }).catch(function () { return false; });
+    },
+  };
+
+  function setAudioFromFile(file) {
+    if (S.audioURL && S.audioURL.indexOf('blob:') === 0) URL.revokeObjectURL(S.audioURL);
+    S.audioURL = URL.createObjectURL(file);
+    S.audioName = file.name;
+    srcAudio.src = S.audioURL;
+    store.del('audioUrl');
+    store.set('audioName', file.name);
+    $('btnResume').hidden = true;
+    onAudioChanged(true);
+  }
+
+  function setAudioFromUrl(url, silent) {
+    if (S.audioURL && S.audioURL.indexOf('blob:') === 0) URL.revokeObjectURL(S.audioURL);
+    S.audioURL = url;
+    S.audioName = (url.split('/').pop() || '').split('?')[0] || url.slice(0, 24);
+    srcAudio.src = url;
+    store.set('audioUrl', url);
+    IDB.del('audioHandle');
+    $('btnResume').hidden = true;
+    onAudioChanged(!silent);
+  }
+
+  function detachAudio() {
+    stopAll();
+    if (S.audioURL && S.audioURL.indexOf('blob:') === 0) URL.revokeObjectURL(S.audioURL);
+    S.audioURL = null; S.audioName = ''; S.audioHandle = null;
+    srcAudio.removeAttribute('src');
+    try { srcAudio.load(); } catch (e) { /* noop */ }
+    store.del('audioUrl'); store.del('audioName');
+    IDB.del('audioHandle');
+    $('btnResume').hidden = true;
+    onAudioChanged(true);
+  }
+
+  function attachAudio() {
+    if (window.showOpenFilePicker) {
+      window.showOpenFilePicker({
+        multiple: false,
+        types: [{ description: 'Audio / Video', accept: {
+          'audio/*': ['.mp3', '.m4a', '.wav', '.flac', '.ogg', '.aac', '.opus', '.wma'],
+          'video/*': ['.mp4', '.mkv', '.webm', '.mov', '.avi', '.m4v'],
+        } }],
+      }).then(function (hs) {
+        var h = hs[0];
+        return IDB.set('audioHandle', h).then(function () { S.audioHandle = h; return h.getFile(); });
+      }).then(setAudioFromFile).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        $('setAudio').click();
+      });
+    } else {
+      $('setAudio').click();
+    }
+  }
+
+  function restoreAudio() {
+    var url = store.get('audioUrl', '');
+    if (url) { setAudioFromUrl(url, true); return Promise.resolve(); }
+    return IDB.get('audioHandle').then(function (h) {
+      if (!h || !h.queryPermission) return;
+      S.audioHandle = h;
+      return h.queryPermission({ mode: 'read' }).then(function (st) {
+        if (st === 'granted') return h.getFile().then(setAudioFromFile);
+        $('resumeLabel').textContent = t('resume', { n: (h.name || '').slice(0, 24) });
+        $('btnResume').hidden = false;
+      });
+    }).catch(function () { /* 句柄失效：忽略 */ });
+  }
+
+  function resumeAudio() {
+    var h = S.audioHandle;
+    if (!h || !h.requestPermission) return;
+    h.requestPermission({ mode: 'read' }).then(function (st) {
+      if (st !== 'granted') return;
+      return h.getFile().then(function (f) { setAudioFromFile(f); toast('tAudioResume', { n: f.name }); });
+    }).catch(function () { /* noop */ });
+  }
+
+  function onAudioChanged(announce) {
+    var has = !!S.audioURL;
+    $('btnAudio').classList.toggle('active', has);
+    $('audioLabel').textContent = has ? (S.audioName.length > 16 ? S.audioName.slice(0, 14) + '…' : S.audioName) : t('toolAudio');
+    $('audioState').textContent = has ? S.audioName : t('setAudioNone');
+    $('btnAudioRemove').disabled = !has;
+    $('setAudioUrl').value = store.get('audioUrl', '') || '';
+    renderMark();
+    renderRange();
+    if (!announce) return;
+    if (!has) { toast('tAudioRemoved'); return; }
+    var hasTc = lines().some(function (l) { return l.s != null; });
+    toast(hasTc ? 'tAudio' : 'tAudioShort', { n: S.audioName });
+  }
+
+  function renderRange() {
+    var line = cur();
+    $('filmRange').textContent = line && line.s != null
+      ? fmt(line.s) + ' → ' + (line.e != null ? fmt(line.e) : '…') : '';
+  }
+
+  function renderMark() {
+    var bar = $('mark'), line = cur();
+    var show = !!S.audioURL && !!line;
+    bar.hidden = !show;
+    if (!show) return;
+    $('markNow').textContent = fmt(srcAudio.currentTime || 0);
+    $('markPlayLabel').textContent = srcAudio.paused ? t('markPlay') : t('markPause');
+    $('markRange').textContent = line.s != null
+      ? fmt(line.s) + ' → ' + (line.e != null ? fmt(line.e) : '…')
+      : t('markNone');
+  }
+
+  function flashMark() {
+    var bar = $('mark');
+    if (bar.hidden) return;
+    bar.classList.add('flash');
+    setTimeout(function () { bar.classList.remove('flash'); }, 1400);
+  }
+
+  function markSet(which) {
+    var line = cur();
+    if (!line || !S.audioURL) return;
+    var now = srcAudio.currentTime || 0;
+    if (which === 'a') {
+      line.s = Math.max(0, now);
+      if (line.e != null && line.e <= line.s) line.e = null;
+    } else if (which === 'b') {
+      line.e = now;
+      if (line.s == null || line.s >= now) line.s = Math.max(0, now - 3);
+    } else {
+      line.s = null; line.e = null;
+    }
+    saveData(S.film);
+    renderMark();
+    renderRange();
+  }
+
+  /* 连续打点：听到每句开头按一次 M，上一句的终点自动收在这一句的起点上 */
+  function markNext() {
+    var L = lines(), line = cur();
+    if (!line || !S.audioURL) return;
+    var now = Math.max(0, srcAudio.currentTime || 0);
+    var prev = L[S.i - 1];
+    if (prev && prev.s != null && (prev.e == null || prev.e > now)) prev.e = now;
+    line.s = now;
+    if (line.e != null && line.e <= line.s) line.e = null;
+    saveData(S.film);
+    if (S.i < L.length - 1) {
+      S.i++;
+      store.set('pos:' + S.film, S.i);
+      renderLine();
+    } else {
+      renderMark();
+      renderRange();
+    }
+    setHint('hMarked', { n: S.i + 1 });
+  }
+
+  function toggleFreePlay() {
+    if (!S.audioURL) return;
+    var was = !srcAudio.paused;
+    stopAll();
+    if (was) { renderMark(); return; }
+    var p = srcAudio.play();
+    if (p && p.catch) p.catch(function () { /* noop */ });
+  }
+
+  function applyOffset() {
+    var d = parseFloat($('setOffset').value);
+    if (isNaN(d) || !d) return;
+    var n = 0;
+    lines().forEach(function (l) {
+      if (l.s == null) return;
+      l.s = Math.max(0, l.s + d);
+      if (l.e != null) l.e = Math.max(0, l.e + d);
+      n++;
+    });
+    saveData(S.film);
+    renderLine();
+    toast('tOffset', { d: d, n: n });
+  }
+
+  function importFile(file) {
+    var r = new FileReader();
+    r.onload = function () {
+      var parsed = Parse.parse(String(r.result || ''), { bilingual: true });
+      if (!parsed.length) { toast('tNothing'); return; }
+      var f = S.film;
+      S.data[f].lines = parsed.map(function (l) {
+        return { en: l.en, zh: l.zh || '', zhHant: l.zh || '', s: l.s, e: l.e, id: hash(l.en) };
+      });
+      S.data[f].sample = false;
+      saveData(f);
+      store.set('pos:' + f, 0);
+      stopAll();
+      S.i = 0;
+      renderLine();
+      if ($('drawer').classList.contains('on')) renderList();
+      toast('tFileImported', { n: parsed.length });
+    };
+    r.readAsText(file, 'utf-8');
+  }
+
+  function handleDropped(files) {
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (/\.(srt|vtt|txt|json|md)$/i.test(f.name)) importFile(f);
+      else if (/^(audio|video)\//i.test(f.type) ||
+               /\.(mp3|m4a|wav|flac|ogg|aac|opus|wma|mp4|mkv|webm|mov|avi|m4v)$/i.test(f.name)) setAudioFromFile(f);
+    }
   }
 
   /* ---------------- 示范：朗读 / 原声 ---------------- */
@@ -233,12 +501,24 @@
     var line = cur();
     if (!line) return Promise.resolve();
     S.playing = true;
+    S.demoWarn = false;
     var p;
-    if (S.audioURL && line.s != null) {
-      p = playSegment(line.s, line.e, my);
-    } else {
-      if (S.audioURL && line.s == null && !S.warnedNoTc) { S.warnedNoTc = true; toast('hNoAudio'); }
+    if (S.audioURL) {
+      if (line.s != null) {
+        p = playSegment(line.s, line.e, my);
+      } else {
+        /* 有原声但这句没标时间码：不拿合成音凑数，提示去打点 */
+        S.demoWarn = true;
+        setHint('hNeedMark', null, true);
+        flashMark();
+        p = Promise.resolve();
+      }
+    } else if (S.set.tts) {
       p = speak(line.en, my);
+    } else {
+      S.demoWarn = true;
+      setHint('hAudioOff', null, true);
+      p = Promise.resolve();
     }
     return p.then(function () { if (my === runId) S.playing = false; });
   }
@@ -249,8 +529,8 @@
     if (S.playing && !S.repeating) { stopAll(); idleHint(); return; }
     stopAll();
     var my = runId;
-    setHint('hListen');
-    playDemo(my).then(function () { if (my === runId) idleHint(); });
+    setHint(S.audioURL ? 'hListen' : (S.set.tts ? 'hSynth' : 'hAudioOff'), null, !S.audioURL && !S.set.tts);
+    playDemo(my).then(function () { if (my === runId && !S.demoWarn) idleHint(); });
   }
 
   /* ---------------- 复读 ---------------- */
@@ -268,6 +548,12 @@
     var k = 0;
     var step = function () {
       if (my !== runId) return;
+      var ln = cur();
+      if (S.audioURL && ln && ln.s == null) {
+        S.repeating = false; updateRepeatUI();
+        setHint('hNeedMark', null, true); flashMark();
+        return;
+      }
       if (n !== 0 && k >= n) { S.repeating = false; updateRepeatUI(); idleHint(); return; }
       $('repeatBadge').textContent = n === 0 ? '∞' : String(n - k);
       setHint('hRepeating', n === 0 ? null : { n: n - k });
@@ -687,16 +973,9 @@
     bindSwitch($('setDemoFirst'), function () { return S.set.demoFirst; }, function (v) { S.set.demoFirst = v; saveSettings(); });
     bindSwitch($('setAutoNext'), function () { return S.set.autoNext; }, function (v) { S.set.autoNext = v; saveSettings(); });
 
-    $('setAudio').addEventListener('change', function (e) {
-      var f = e.target.files && e.target.files[0];
-      if (!f) return;
-      if (S.audioURL) URL.revokeObjectURL(S.audioURL);
-      S.audioURL = URL.createObjectURL(f);
-      S.audioName = f.name;
-      srcAudio.src = S.audioURL;
-      var hasTc = lines().some(function (l) { return l.s != null; });
-      toast(hasTc ? 'tAudio' : 'tAudioShort', { n: f.name });
-    });
+    bindSwitch($('setTts'), function () { return S.set.tts; }, function (v) { S.set.tts = v; saveSettings(); });
+    $('btnOffset').addEventListener('click', applyOffset);
+    $('setAudioUrl').value = store.get('audioUrl', '') || '';
 
     var armed = false;
     $('btnClear').addEventListener('click', function () {
@@ -730,6 +1009,7 @@
     $('btnLang').textContent = S.lang === 'zh-Hans' ? '繁' : '简';
     renderFilms();
     renderLine();
+    onAudioChanged(false);
     if ($('drawer').classList.contains('on')) renderList();
   }
 
@@ -749,6 +1029,52 @@
       var p = mineAudio.play();
       if (p && p.catch) p.catch(function () { idleHint(); });
       mineAudio.onended = function () { idleHint(); };
+    });
+
+    $('btnAudio').addEventListener('click', attachAudio);
+    $('btnAudioPick').addEventListener('click', attachAudio);
+    $('btnAudioRemove').addEventListener('click', detachAudio);
+    $('btnAudioUrl').addEventListener('click', function () {
+      var u = ($('setAudioUrl').value || '').trim();
+      if (u) setAudioFromUrl(u);
+    });
+    $('setAudio').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (f) setAudioFromFile(f);
+      e.target.value = '';
+    });
+    $('btnResume').addEventListener('click', resumeAudio);
+
+    $('markPlay').addEventListener('click', toggleFreePlay);
+    $('markM').addEventListener('click', markNext);
+    $('markA').addEventListener('click', function () { markSet('a'); });
+    $('markB').addEventListener('click', function () { markSet('b'); });
+    $('markClear').addEventListener('click', function () { markSet('clear'); });
+    srcAudio.addEventListener('timeupdate', function () {
+      if (S.audioURL && !$('mark').hidden) $('markNow').textContent = fmt(srcAudio.currentTime);
+    });
+    ['play', 'pause', 'ended'].forEach(function (ev) {
+      srcAudio.addEventListener(ev, function () { if (S.audioURL) renderMark(); });
+    });
+
+    var dragDepth = 0;
+    window.addEventListener('dragenter', function (e) {
+      if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') < 0) return;
+      e.preventDefault();
+      dragDepth++;
+      $('drop').classList.add('on');
+    });
+    window.addEventListener('dragover', function (e) { if (e.dataTransfer) e.preventDefault(); });
+    window.addEventListener('dragleave', function () {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) $('drop').classList.remove('on');
+    });
+    window.addEventListener('drop', function (e) {
+      e.preventDefault();
+      dragDepth = 0;
+      $('drop').classList.remove('on');
+      var fs = e.dataTransfer && e.dataTransfer.files;
+      if (fs && fs.length) handleDropped(fs);
     });
 
     $('btnImport').addEventListener('click', function () { impState.film = S.film; buildImport(); openModal('mImport'); });
@@ -818,6 +1144,9 @@
       switch (e.key) {
         case ' ': case 'Spacebar': e.preventDefault(); toggleRec(); break;
         case 's': case 'S': listen(); break;
+        case 'm': case 'M': markNext(); break;
+        case 'a': case 'A': markSet('a'); break;
+        case 'b': case 'B': markSet('b'); break;
         case 'r': case 'R': toggleRepeat(); break;
         case 'ArrowRight': case 'j': go(1); break;
         case 'ArrowLeft': case 'k': go(-1); break;
@@ -844,6 +1173,8 @@
     buildImport();
     buildSettings();
     bind();
+    onAudioChanged(false);
+    restoreAudio();
     if ('speechSynthesis' in window) { try { speechSynthesis.getVoices(); } catch (e) { /* noop */ } }
 
     /* 深链：?film=sunrise 直接进某一部 */
