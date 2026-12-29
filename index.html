@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="sunset">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Before · 电影台词跟读</title>
+<meta name="description" content="一句一句跟着电影台词读：示范、复读、录音、逐词打分。">
+<meta name="theme-color" content="#130c0f">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%23130c0f'/><text x='32' y='44' font-family='Georgia,serif' font-size='34' font-style='italic' fill='%23ff8f5e' text-anchor='middle'>B</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=JetBrains+Mono:wght@300;400&family=Noto+Serif+SC:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<!-- 片头 -->
+<section class="title" id="title">
+  <div class="in">
+    <div class="big">Be<em>for</em>e</div>
+    <div class="sm" data-i18n="titleSub">一句一句 · 跟着电影说</div>
+    <div class="trio" id="titleTrio"></div>
+    <div class="skip" data-i18n="titleSkip">选一部开始</div>
+  </div>
+</section>
+
+<div class="app">
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <h1>Be<em>for</em>e</h1>
+      <span class="sub" data-i18n="tagline">台词跟读</span>
+    </div>
+
+    <nav class="films" id="films" aria-label="films"></nav>
+
+    <div class="tools">
+      <button id="btnImport" data-i18n-title="toolImport">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L8 8m4-4 4 4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+        <span data-i18n="toolImport">导入台词</span>
+      </button>
+      <button id="btnList" data-i18n-title="toolList">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span data-i18n="toolList">台词表</span>
+      </button>
+      <button id="btnSettings" class="ic-only" data-i18n-title="toolSettings" aria-label="settings">
+        <svg viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 12h3m4 0h9M4 17h11m4 0h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>
+      </button>
+      <button id="btnLang" class="ic-only" aria-label="繁/简">繁</button>
+    </div>
+  </header>
+
+  <!-- 舞台 -->
+  <main class="stage" id="stage">
+    <div class="meta">
+      <div class="idx">
+        <b id="idxNow">01</b>
+        <span class="bar"><i id="idxBar"></i></span>
+        <span id="idxAll">12</span>
+      </div>
+      <div class="film"><b id="filmName">Before Sunset</b><span id="filmPlace">Paris · 2004</span></div>
+    </div>
+
+    <div class="line" id="line">
+      <p class="en" id="lineEn"></p>
+      <p class="zh" id="lineZh"></p>
+    </div>
+
+    <div class="diff" id="diff"></div>
+
+    <div class="score" id="score">
+      <div class="num" id="scoreNum">0</div>
+      <div class="side">
+        <b id="scoreGrade">—</b>
+        <span id="scoreDetail">—</span>
+        <div class="meter"><i id="scoreMeter"></i></div>
+      </div>
+    </div>
+
+    <div class="wave" id="wave"><canvas id="waveCanvas" width="1120" height="240"></canvas></div>
+    <div class="count" id="count"></div>
+  </main>
+
+  <!-- 底部 -->
+  <footer class="dock">
+    <div class="controls">
+      <button class="btn" id="btnPrev" aria-label="prev">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+        <span class="key">←</span>
+      </button>
+      <button class="btn" id="btnListen">
+        <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg>
+        <span class="tag" data-i18n="listen">示范</span>
+        <span class="key">S</span>
+      </button>
+      <button class="btn rec" id="btnRec">
+        <svg class="ic-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3.5 0h7"/></svg>
+        <svg class="ic-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></svg>
+        <span class="tag" data-i18n="rec">跟读</span>
+        <span class="key">Space</span>
+      </button>
+      <button class="btn" id="btnRepeat">
+        <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/></svg>
+        <span class="tag" data-i18n="repeat">复读</span>
+        <span class="badge" id="repeatBadge"></span>
+        <span class="key">R</span>
+      </button>
+      <button class="btn" id="btnNext" aria-label="next">
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+        <span class="key">→</span>
+      </button>
+    </div>
+
+    <div class="hintbar">
+      <span class="hint" id="hint"></span>
+      <button class="mini" id="btnMine" hidden>
+        <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg>
+        <span data-i18n="mine">回放我的</span>
+      </button>
+    </div>
+
+    <div class="progress">
+      <div class="track" id="track">
+        <div class="fill" id="trackFill"></div>
+        <div class="knob" id="trackKnob"></div>
+      </div>
+      <div class="stats"><span data-i18n="avg">平均</span> <b id="statAvg">—</b> · <span data-i18n="done">已练</span> <b id="statDone">0</b></div>
+    </div>
+  </footer>
+</div>
+
+<!-- 台词表 -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <header>
+    <h2><span id="drawerFilm" style="margin:0 10px 0 0">—</span><span id="drawerCount"></span></h2>
+    <button class="pill ghost" id="btnDrawerClose" data-i18n="close">关闭</button>
+  </header>
+  <div class="search"><input type="text" id="search" data-i18n-ph="searchPh" placeholder="搜索台词…"></div>
+  <div class="list" id="list"></div>
+</aside>
+
+<!-- 导入台词 -->
+<div class="modal" id="mImport" role="dialog" aria-modal="true">
+  <div class="box">
+   <div class="body">
+    <h2 data-i18n="impTitle">导入台词</h2>
+    <p class="lead" data-i18n="impLead">示例只含少量短句，用来演示功能。完整台词请自行导入：粘贴文本，或选择 .srt / .vtt / .txt 文件。数据只保存在你的浏览器里。</p>
+
+    <div class="sec">
+      <h3 data-i18n="impPaste">粘贴</h3>
+      <textarea id="impText" spellcheck="false" data-i18n-ph="impPh"></textarea>
+    </div>
+
+    <div class="sec">
+      <h3 data-i18n="impFile">或选择文件</h3>
+      <div class="row">
+        <input type="file" id="impFile" accept=".srt,.vtt,.txt,.md,.json,text/plain">
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--fg-dim)">
+          <span data-i18n="impBilingual">字幕是双语（下一行中文）</span>
+          <button class="switch" id="impBilingual" aria-label="bilingual"></button>
+        </label>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i18n="impTarget">放到哪一部</h3>
+      <div class="row">
+        <div class="seg" id="impFilm"></div>
+        <div class="seg" id="impMode">
+          <button data-v="append" data-i18n="impAppend">追加</button>
+          <button data-v="replace" data-i18n="impReplace">覆盖</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="note" data-i18n="impNote"></div>
+    </div>
+
+    <div class="msg" id="impMsg"></div>
+   </div>
+    <div class="foot">
+      <button class="pill ghost" id="btnResetSample" data-i18n="impReset">恢复示例</button>
+      <span class="sp"></span>
+      <button class="pill" id="btnImpCancel" data-i18n="cancel">取消</button>
+      <button class="pill primary" id="btnImpGo" data-i18n="impGo">导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置 -->
+<div class="modal" id="mSettings" role="dialog" aria-modal="true">
+  <div class="box">
+   <div class="body">
+    <h2 data-i18n="setTitle">设置</h2>
+
+    <div class="sec">
+      <h3 data-i18n="setVoice">示范音</h3>
+      <div class="row">
+        <div class="field">
+          <label class="lb" data-i18n="setVoicePick">朗读声音</label>
+          <select id="setVoice"></select>
+        </div>
+        <div class="field">
+          <label class="lb" data-i18n="setRate">语速</label>
+          <div class="seg" id="setRate">
+            <button data-v="0.7">0.7×</button><button data-v="0.85">0.85×</button><button data-v="1">1.0×</button>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <div class="field">
+          <label class="lb" data-i18n="setAudio">原声文件（可选，本地不上传）</label>
+          <input type="file" id="setAudio" accept="audio/*,video/*">
+        </div>
+      </div>
+      <div class="note" style="margin-top:12px" data-i18n="setAudioNote"></div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i18n="setRepeat">复读</h3>
+      <div class="opt">
+        <div class="k"><span data-i18n="setRepTimes">复读次数</span></div>
+        <div class="seg" id="setRepTimes">
+          <button data-v="2">2</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="0">∞</button>
+        </div>
+      </div>
+      <div class="opt">
+        <div class="k"><span data-i18n="setRepGap">句间停顿</span></div>
+        <div class="seg" id="setRepGap">
+          <button data-v="400">0.4s</button><button data-v="900">0.9s</button><button data-v="1600">1.6s</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i18n="setFlow">跟读流程</h3>
+      <div class="opt">
+        <div class="k"><span data-i18n="setCountdown">开始前倒数</span></div>
+        <div class="seg" id="setCountdown">
+          <button data-v="0">0</button><button data-v="3">3s</button>
+        </div>
+      </div>
+      <div class="opt">
+        <div class="k"><span data-i18n="setDemoFirst">跟读前先放示范</span></div>
+        <button class="switch" id="setDemoFirst"></button>
+      </div>
+      <div class="opt">
+        <div class="k"><span data-i18n="setAutoNext">打完分自动下一句</span></div>
+        <button class="switch" id="setAutoNext"></button>
+      </div>
+      <div class="opt">
+        <div class="k"><span data-i18n="setAccent">识别口音</span></div>
+        <div class="seg" id="setAccent">
+          <button data-v="en-US">US</button><button data-v="en-GB">UK</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3 data-i18n="setData">记录</h3>
+      <div class="opt">
+        <div class="k"><span data-i18n="setClear">清空所有练习记录</span></div>
+        <button class="pill ghost" id="btnClear" data-i18n="setClearBtn">清空</button>
+      </div>
+    </div>
+
+   </div>
+    <div class="foot">
+      <span class="sp"></span>
+      <button class="pill primary" id="btnSetDone" data-i18n="done2">好了</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<audio id="srcAudio" preload="auto"></audio>
+<audio id="mineAudio"></audio>
+
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/sample.js"></script>
+<script src="assets/js/parse.js"></script>
+<script src="assets/js/score.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
